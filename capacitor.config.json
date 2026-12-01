@@ -1,0 +1,8 @@
+{
+  "appId": "com.pedsosce.sim",
+  "appName": "Peds OSCE Sim",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#123c4a"
+  }
+}
