@@ -15,6 +15,34 @@ jobs:
       - name: Get the code
         uses: actions/checkout@v4
 
+      - name: Unpack project files (zip upload or extra folder)
+        run: |
+          if [ -f package.json ]; then echo "Project files already in place"; exit 0; fi
+          SRC=""
+          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
+          if [ -n "$ZIP" ]; then
+            unzip -oq "$ZIP" -d _unz
+            SRC=$(dirname "$(find _unz -name package.json -not -path '*/node_modules/*' | head -1)")
+          else
+            FOUND=$(find . -mindepth 2 -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -1)
+            [ -n "$FOUND" ] && SRC=$(dirname "$FOUND")
+          fi
+          if [ -z "$SRC" ] || [ "$SRC" = "." ]; then
+            echo "::error::App files not found. Upload peds-osce.zip (or the files inside the peds-osce folder) to the repository."
+            exit 1
+          fi
+          echo "Using project files from $SRC"
+          rm -rf "$SRC/.github"
+          cp -rn "$SRC"/. . || true
+          rm -rf _unz
+          [ -n "$ZIP" ] && rm -f "$ZIP"
+          case "$SRC" in ./*) rm -rf "$SRC";; esac
+          # Save the unpacked files to the repository so you can edit cases directly later
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack app files" && git push || echo "Nothing to save"
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -72,3 +100,4 @@ jobs:
           name: Peds OSCE Sim, build ${{ github.run_number }}
           body: Download PedsOSCE.apk below and open it on your Android phone to install.
           files: PedsOSCE.apk
+          
