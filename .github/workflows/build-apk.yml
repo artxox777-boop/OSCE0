@@ -1,0 +1,74 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install packages
+        run: npm install
+
+      - name: Check case files
+        run: node tools/validate.js
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: App icon and signing key
+        run: |
+          RES=android/app/src/main/res
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp icon/$d.png $RES/mipmap-$d/ic_launcher.png
+            cp icon/$d.png $RES/mipmap-$d/ic_launcher_round.png
+          done
+          # Use the same key every build, so new versions install over old ones
+          sed -i "0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file('..\/..\/signing\/peds.keystore')\n            storePassword 'pedsosce'\n            keyAlias 'peds'\n            keyPassword 'pedsosce'\n        }\n    }/" android/app/build.gradle
+
+      - name: Copy app files into Android project
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../PedsOSCE.apk
+
+      - name: Save APK (Actions tab)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PedsOSCE-apk
+          path: PedsOSCE.apk
+
+      - name: Publish APK (Releases page)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Peds OSCE Sim, build ${{ github.run_number }}
+          body: Download PedsOSCE.apk below and open it on your Android phone to install.
+          files: PedsOSCE.apk
